@@ -6,13 +6,14 @@ Bu rehber uygulamanın nasıl çalıştığını dosya dosya anlatır. Sonunda d
 
 Uygulamanın tamamı Flutter ile yazıldı. Aynı kod Android'de (APK), iPhone'da ve tarayıcıda çalışır. Giriş, veri girişi, hesaplama, karşılaştırma, tesis ve kullanıcı yönetimi bu tek uygulamadadır.
 
-Veriler cihazda `shared_preferences` ile JSON olarak saklanır. İlk açılışta `assets/ornek_veri.json` dosyasındaki örnek veriler (8 tesis, 2023'ten bugüne aylık tüketimler, 7 kullanıcı) yüklenir.
+Veriler cihazdaki bir **SQLite veritabanında** saklanır. İlk açılışta veritabanı boşsa `assets/ornek_veri.json` dosyasındaki örnek veriler (8 tesis, 2023'ten bugüne aylık tüketimler, 7 kullanıcı) veritabanına yazılır.
 
 Katmanlar:
 
 ```
 Ekranlar (ekranlar/)              →  Kullanıcının gördüğü arayüz ve formlar
-Durum (veri/durum.dart)           →  Veriyi yükler ve kaydeder; oturumu ve seçimleri tutar
+Durum (veri/durum.dart)           →  Veritabanını kullanır; oturumu ve seçimleri tutar
+Veritabanı (veri/veritabani.dart)  →  SQLite tabloları ve SQL işlemleri
 Özetleme (veri/ozet.dart)         →  Yıllık toplamlar ve karşılaştırmalar
 Model (veri/model.dart,           →  Tesisler, aylık kayıtlar, emisyon hesabı, kullanıcılar
        veri/kullanici.dart)
@@ -45,10 +46,26 @@ Faktörler (veri/faktorler.dart)   →  Emisyon kaynakları ve faktörleri
 - `sifreOzeti()`: Şifre açık metin olarak saklanmaz; `karbon-ayak-izi|eposta|şifre` metninin SHA-256 özeti (`crypto` paketi) tutulur.
 - `girisDogrula()`: E-posta ve şifreyi kontrol eder, pasif hesabı içeri almaz. Dönüş tipi bir **record**: `(kullanici:, hata:)`.
 
+### `lib/veri/veritabani.dart` – SQLite veritabanı
+Dört tablo vardır:
+
+| Tablo | Sütunlar | Not |
+|---|---|---|
+| `tesisler` | id, ad, tur, sehir, calisan, hedef_baz, hedef_yil, hedef_yuzde | `id` birincil anahtar |
+| `kayitlar` | tesis_id, ay, kaynak, miktar | Birincil anahtar (tesis_id, ay, kaynak); `miktar > 0` kontrolü |
+| `kullanicilar` | id, ad_soyad, eposta, rol, aktif, sifre_ozeti | `eposta` UNIQUE |
+| `kullanici_tesis` | kullanici_id, tesis_id | Çoktan çoğa ilişki tablosu |
+
+- `kayitlar.tesis_id` ve `kullanici_tesis` sütunları yabancı anahtardır (`REFERENCES ... ON DELETE CASCADE`); tesis silinince kayıtları ve atamaları da silinir. SQLite'ta yabancı anahtarlar varsayılan olarak kapalı olduğu için açılışta `PRAGMA foreign_keys = ON` çalıştırılır.
+- `ac()` veritabanını açar, ilk açılışta `CREATE TABLE` komutlarıyla tabloları oluşturur.
+- `hepsiniOku()` dört tabloyu `SELECT` ile okuyup uygulamanın nesnelerine çevirir.
+- `kayitKaydet`, `tesisKaydet`, `kullaniciKaydet`, `...Sil` metotları `INSERT`, `UPDATE`, `DELETE` işlemleri yapar. Birden çok satırı değiştiren işlemler **transaction** içinde yapılır; ya hepsi yazılır ya hiçbiri.
+- Telefonda `sqflite`, tarayıcıda SQLite'ın WebAssembly sürümü (`sqflite_common_ffi_web`, `web/sqlite3.wasm`) kullanılır. Hangisinin kullanılacağı **koşullu import** ile seçilir (`veritabani_fabrika_mobil.dart` / `veritabani_fabrika_web.dart`).
+
 ### `lib/veri/durum.dart` – Uygulama durumu
 - `UygulamaDurumu`, `ChangeNotifier`'dan türer. Veri, oturum ya da seçim değişince `notifyListeners()` çağrılır ve ekranlar yeniden çizilir.
-- `baslat()`: Cihazda kayıtlı veriyi (yoksa örnek veriyi) yükler, "beni hatırla" ile kalan oturumu geri getirir.
-- `kayitKaydet`, `kayitSil`, `tesisKaydet`, `tesisSil`, `kullaniciKaydet`, `kullaniciSil`: Her değişiklikten sonra veri JSON'a çevrilip `shared_preferences`'a yazılır.
+- `baslat()`: Veritabanını açar (boşsa örnek verileri yazar), bütün veriyi okur, "beni hatırla" ile kalan oturumu `shared_preferences`'tan geri getirir.
+- `kayitKaydet`, `kayitSil`, `tesisKaydet`, `tesisSil`, `kullaniciKaydet`, `kullaniciSil`: Önce veritabanına yazar, sonra bellekteki nesneleri günceller ve ekranları yeniler.
 - `kullaniciKaydet` kuralları denetler: aynı e-posta iki kez kullanılamaz, tesis müdürüne tek tesis, personele en az bir tesis atanır, en az bir aktif sistem yöneticisi kalır.
 - `oturum`: giriş yapan kullanıcı. `gorunen`: ekranları gösterilen kullanıcı. Sistem yöneticisi başka bir kullanıcının ekranlarını önizlerken `gorunen` o kullanıcı olur.
 - `gorunurTesisler`: görünen kullanıcının görebileceği tesisler. Bütün ekranlar tesis listesini buradan alır; personel başka tesislerin verisini hiçbir ekranda göremez, başka tesise veri giremez.
@@ -88,7 +105,8 @@ Renkler, Türkçe sayı biçimi (`12.345,6`), artış/azalış etiketi, logo, ro
 
 ### Testler (`test/`)
 - `ozet_test.dart`: örnek verinin okunması, emisyon = miktar × faktör, eski web sürümüyle aynı sonuç (2026: 28.753,43 t), yıllık toplamlar, karşılaştırma, hedef, sayı biçimi.
-- `kullanici_test.dart`: şifre özeti, demo hesaplarla giriş, rollere göre tesisler, kayıt ekleme/silme ve cihaza yazma, kullanıcı kuralları, tesis silme. İki arayüz testi: giriş ekranından genel müdür girişi ve personelin veri girip kaydetmesi.
+- `veritabani_test.dart`: tabloların oluşması, örnek verilerin yazılıp aynen okunması, ON DELETE CASCADE, UNIQUE e-posta, SQL ile toplam sorgusu.
+- `kullanici_test.dart`: şifre özeti, demo hesaplarla giriş, rollere göre tesisler, kayıt ekleme/silme ve veritabanına yazma, kullanıcı kuralları, tesis silme. İki arayüz testi: giriş ekranından genel müdür girişi ve personelin veri girip kaydetmesi.
 
 ## 3. Ders notundaki konular uygulamada nerede?
 
@@ -108,7 +126,8 @@ Renkler, Türkçe sayı biçimi (`12.345,6`), artış/azalış etiketi, logo, ro
 | Navigator, dialog, SnackBar | Giriş → ana sayfa, tesis → detay → form, silme onayları |
 | async/await, Future | `durum.dart` (`baslat`, kaydetme metotları) |
 | FutureBuilder | `main.dart` açılış ekranı |
-| Yerel veri saklama | `shared_preferences` ile JSON |
+| Veritabanı | SQLite: `CREATE TABLE`, `SELECT`, `INSERT`, `UPDATE`, `DELETE`, transaction, yabancı anahtar |
+| Yerel ayar saklama | `shared_preferences` (beni hatırla) |
 
 ## 4. Emisyon nasıl hesaplanıyor?
 
@@ -123,8 +142,11 @@ Emisyon (kg CO2e) = Tüketim miktarı × Emisyon faktörü
 
 ## 5. Sunumda sorulabilecek sorular
 
-**Veriler nerede saklanıyor?**
-Cihazda, `shared_preferences` ile. Telefonda uygulamanın kendi deposunda, tarayıcıda tarayıcının yerel deposunda. Sunucu olmadığı için bir cihazda girilen veri başka cihazda görünmez. Gerçek kullanımda Firebase gibi bir çevrimiçi veritabanı gerekir.
+**Veritabanınız nedir, nerede?**
+SQLite. Dört tablomuz var: tesisler, kayitlar, kullanicilar ve kullanici_tesis. Telefonda sqflite paketiyle cihazın kendi SQLite'ı, tarayıcıda SQLite'ın WebAssembly sürümü kullanılıyor; tarayıcıda veritabanı dosyası IndexedDB'de duruyor. Veritabanı cihazda olduğu için bir cihazda girilen veri başka cihazda görünmez; ortak kullanım için Firebase gibi bir sunucu veritabanı gerekir.
+
+**Tablolar arasındaki ilişki nasıl?**
+`kayitlar` ve `kullanici_tesis` tabloları `tesisler` tablosuna yabancı anahtarla bağlı. Bir kullanıcı birden çok tesise, bir tesis birden çok kullanıcıya atanabildiği için (çoktan çoğa) ayrı bir `kullanici_tesis` tablosu var.
 
 **Personel başka bir tesise veri girebilir mi?**
 Hayır. Veri girişi ekranındaki tesis listesi `gorunurTesisler`'den gelir; personel yalnızca kendisine atanan tesisleri görür ve seçebilir.
@@ -139,7 +161,7 @@ Kullanıcılar ekranında bir kullanıcıyı seçip "Bu kullanıcının ekranlar
 Flutter'ın kendi `ChangeNotifier` ve `InheritedNotifier` sınıflarını. Uygulama küçük olduğu için ek paket gerekmedi.
 
 **Hangi paketleri kullandınız?**
-`fl_chart` (grafikler), `shared_preferences` (cihazda saklama), `crypto` (şifre özeti).
+`sqflite` ve `sqflite_common_ffi_web` (SQLite veritabanı), `fl_chart` (grafikler), `shared_preferences` (beni hatırla), `crypto` (şifre özeti). Testlerde `sqflite_common_ffi` ile bellek içi veritabanı kullanılır.
 
 **iPhone'da çalışır mı?**
 Evet. Flutter aynı koddan Android ve iOS uygulaması üretir; iOS derlemesi Mac'te Xcode ile yapılır. Tarayıcı sürümü Safari'de doğrudan açılır.

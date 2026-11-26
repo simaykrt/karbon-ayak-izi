@@ -8,11 +8,16 @@ import 'package:karbon_mobil/main.dart';
 import 'package:karbon_mobil/veri/durum.dart';
 import 'package:karbon_mobil/veri/kullanici.dart';
 import 'package:karbon_mobil/veri/model.dart';
+import 'package:karbon_mobil/veri/veritabani.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+/// Testlerde bellek içi SQLite veritabanı kullanılır.
+KarbonVeritabani testVeritabani() => KarbonVeritabani(fabrika: databaseFactoryFfiNoIsolate, yol: inMemoryDatabasePath);
 
 void main() {
-  final veri =
-      Veritabani.fromJson(jsonDecode(File('assets/ornek_veri.json').readAsStringSync()) as Map<String, dynamic>);
+  sqfliteFfiInit();
+  final veri = VeriSeti.fromJson(jsonDecode(File('assets/ornek_veri.json').readAsStringSync()) as Map<String, dynamic>);
   Kullanici bul(String eposta) => veri.kullanicilar.firstWhere((k) => k.eposta == eposta);
 
   test('şifre SHA-256 özeti olarak saklanır', () {
@@ -61,22 +66,29 @@ void main() {
 
   group('veri girişi ve yönetim', () {
     late UygulamaDurumu durum;
-    setUp(() {
+    setUp(() async {
       SharedPreferences.setMockInitialValues({});
-      durum = UygulamaDurumu()
-        ..veri =
-            Veritabani.fromJson(jsonDecode(File('assets/ornek_veri.json').readAsStringSync()) as Map<String, dynamic>)
+      final db = testVeritabani();
+      await db.ac();
+      await db.hepsiniYaz(veri);
+      durum = UygulamaDurumu(veritabani: db)
+        ..veri = await db.hepsiniOku()
         ..oturum = bul('yonetici@karbon.com');
     });
+    tearDown(() => durum.db.kapat());
 
-    test('kaydedilen ay toplamlara yansır ve cihaza yazılır', () async {
+    test('kaydedilen ay toplamlara yansır ve veritabanına yazılır', () async {
       final tesis = durum.veri!.tesisler.first;
       await durum.kayitKaydet(tesis, '2026-12', {'electricity': 10000});
       expect(tesis.aylar['2026-12']!.toplam, closeTo(4420, 1e-9));
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('veri_v2'), contains('2026-12'));
+      final satirlar = await durum.db
+          .ham('SELECT kaynak, miktar FROM kayitlar WHERE tesis_id = ? AND ay = ?', [tesis.id, '2026-12']);
+      expect(satirlar, [
+        {'kaynak': 'electricity', 'miktar': 10000.0},
+      ]);
       await durum.kayitSil(tesis, '2026-12');
       expect(tesis.aylar.containsKey('2026-12'), isFalse);
+      expect(await durum.db.ham("SELECT * FROM kayitlar WHERE ay = '2026-12'"), isEmpty);
     });
 
     test('kullanıcı kuralları denetlenir', () async {
@@ -98,7 +110,7 @@ void main() {
 
   testWidgets('giriş yapan genel müdür Tesisler sekmesini, tesis müdürü görmez', (tester) async {
     SharedPreferences.setMockInitialValues({});
-    final durum = UygulamaDurumu();
+    final durum = UygulamaDurumu(veritabani: testVeritabani());
     await tester.pumpWidget(KarbonMobil(durum: durum));
     await girisEkraniniBekle(tester);
 
@@ -127,7 +139,7 @@ void main() {
 
   testWidgets('personel kendi tesisine veri girer', (tester) async {
     SharedPreferences.setMockInitialValues({});
-    final durum = UygulamaDurumu();
+    final durum = UygulamaDurumu(veritabani: testVeritabani());
     await tester.pumpWidget(KarbonMobil(durum: durum));
     await girisEkraniniBekle(tester);
     await tester.enterText(find.byType(TextFormField).at(0), 'personel.ege@karbon.com');

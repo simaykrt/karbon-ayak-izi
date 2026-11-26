@@ -40,8 +40,6 @@ class Hedef {
   factory Hedef.fromJson(Map<String, dynamic> j) =>
       Hedef(bazYili: j['bazYili'] as int, hedefYili: j['hedefYili'] as int, yuzde: _sayi(j['yuzde']));
 
-  Map<String, dynamic> toJson() => {'bazYili': bazYili, 'hedefYili': hedefYili, 'yuzde': yuzde};
-
   final int bazYili;
   final int hedefYili;
   final double yuzde;
@@ -69,16 +67,6 @@ class Tesis {
             .map((ay, v) => MapEntry(ay, (v as Map<String, dynamic>).map((k, m) => MapEntry(k, _sayi(m))))),
       );
 
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'ad': ad,
-        'tur': tur,
-        'sehir': sehir,
-        'calisan': calisan,
-        'hedef': hedef?.toJson(),
-        'kayitlar': kayitlar,
-      };
-
   final String id;
   String ad;
   String tur;
@@ -105,20 +93,14 @@ class Tesis {
   }
 }
 
-/// Cihazda saklanan bütün veriler.
-class Veritabani {
-  Veritabani({required this.tesisler, required this.kullanicilar});
+/// Bellekteki bütün veriler (veritabanından okunur).
+class VeriSeti {
+  VeriSeti({required this.tesisler, required this.kullanicilar});
 
-  factory Veritabani.fromJson(Map<String, dynamic> j) => Veritabani(
+  factory VeriSeti.fromJson(Map<String, dynamic> j) => VeriSeti(
         tesisler: (j['tesisler'] as List).map((t) => Tesis.fromJson(t as Map<String, dynamic>)).toList(),
         kullanicilar: (j['kullanicilar'] as List).map((k) => Kullanici.fromJson(k as Map<String, dynamic>)).toList(),
       );
-
-  Map<String, dynamic> toJson() => {
-        'surum': 2,
-        'tesisler': [for (final t in tesisler) t.toJson()],
-        'kullanicilar': [for (final k in kullanicilar) k.toJson()],
-      };
 
   final List<Tesis> tesisler;
   final List<Kullanici> kullanicilar;

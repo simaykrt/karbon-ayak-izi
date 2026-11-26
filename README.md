@@ -46,7 +46,20 @@ Demo hesapların hepsinin şifresi `123456`:
 
 Uygulama ilk açılışta sekiz örnek tesisin 2023'ten bugüne aylık verileriyle gelir. Sistem yöneticisi menüden **Örnek verileri geri yükle** ile başlangıç hâline dönebilir.
 
-> Veriler kullanılan cihazda (telefonda ya da tarayıcıda) saklanır; sunucu yoktur, cihazlar arasında paylaşılmaz. Şifreler açık metin değil SHA-256 özeti olarak tutulur, ama sunucu olmadığı için bu giriş sistemi gerçek bir güvenlik sağlamaz; ekranları rollere göre ayırmak için kullanılır. Gerçek kullanımda sunucu taraflı bir veritabanı ve kimlik doğrulama (ör. Firebase) gerekir.
+## Veritabanı
+
+Veriler **SQLite** veritabanında, dört tabloda saklanır:
+
+| Tablo | İçerik |
+|---|---|
+| `tesisler` | Tesis adı, türü, şehri, çalışan sayısı, azaltım hedefi |
+| `kayitlar` | Her tesisin her ayki tüketimleri (tesis, ay, kaynak, miktar) |
+| `kullanicilar` | Ad soyad, e-posta (benzersiz), rol, aktiflik, şifre özeti |
+| `kullanici_tesis` | Hangi kullanıcının hangi tesislere atandığı |
+
+Tesis silinince kayıtları ve atamaları yabancı anahtarlarla (`ON DELETE CASCADE`) birlikte silinir. Telefonda `sqflite` paketi, tarayıcıda SQLite'ın WebAssembly sürümü (`sqflite_common_ffi_web`) kullanılır. Kod: [mobil/lib/veri/veritabani.dart](mobil/lib/veri/veritabani.dart).
+
+> Veritabanı kullanılan cihazdadır (telefonda ya da tarayıcıda); sunucu yoktur, cihazlar arasında paylaşılmaz. Şifreler açık metin değil SHA-256 özeti olarak tutulur, ama sunucu olmadığı için bu giriş sistemi gerçek bir güvenlik sağlamaz; ekranları rollere göre ayırmak için kullanılır. Gerçek kullanımda sunucu taraflı bir veritabanı ve kimlik doğrulama (ör. Firebase) gerekir.
 
 ## Hesaplama yöntemi
 

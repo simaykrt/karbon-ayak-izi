@@ -7,8 +7,7 @@ import 'package:karbon_mobil/veri/model.dart';
 import 'package:karbon_mobil/veri/ozet.dart';
 
 void main() {
-  final veri =
-      Veritabani.fromJson(jsonDecode(File('assets/ornek_veri.json').readAsStringSync()) as Map<String, dynamic>);
+  final veri = VeriSeti.fromJson(jsonDecode(File('assets/ornek_veri.json').readAsStringSync()) as Map<String, dynamic>);
   final sonYil = veri.yillar.first;
 
   test('örnek veri okunur', () {

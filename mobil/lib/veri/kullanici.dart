@@ -45,16 +45,6 @@ class Kullanici {
         sifreOzeti: j['sifreOzeti'] as String? ?? '',
       );
 
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'adSoyad': adSoyad,
-        'eposta': eposta,
-        'rol': rol.anahtar,
-        'tesisler': tesisler,
-        'aktif': aktif,
-        'sifreOzeti': sifreOzeti,
-      };
-
   final String id;
   final String adSoyad;
   final String eposta;

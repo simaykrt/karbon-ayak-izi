@@ -1,7 +1,9 @@
 /// Uygulamanın verisi, oturum ve kullanıcının seçimleri (tesis, yıl).
 ///
-/// Veriler cihazda (shared_preferences) JSON olarak saklanır. İlk açılışta
-/// uygulamayla gelen örnek veri (assets/ornek_veri.json) yüklenir.
+/// Veriler SQLite veritabanında saklanır (veri/veritabani.dart). İlk açılışta
+/// veritabanı boşsa uygulamayla gelen örnek veriler (assets/ornek_veri.json)
+/// veritabanına yazılır. Açılışta bütün veri okunup bellekte tutulur; her
+/// değişiklik hem bellekteki nesnelere hem veritabanına yazılır.
 library;
 
 import 'dart:convert';
@@ -12,12 +14,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'kullanici.dart';
 import 'model.dart';
+import 'veritabani.dart';
 
-const _veriAnahtari = 'veri_v2';
 const _oturumAnahtari = 'oturum_kullanici';
 
 class UygulamaDurumu extends ChangeNotifier {
-  Veritabani? veri;
+  UygulamaDurumu({KarbonVeritabani? veritabani}) : db = veritabani ?? KarbonVeritabani();
+
+  /// Kalıcı kayıt yeri (SQLite)
+  final KarbonVeritabani db;
+
+  VeriSeti? veri;
 
   /// Giriş yapan kullanıcı
   Kullanici? oturum;
@@ -80,9 +87,10 @@ class UygulamaDurumu extends ChangeNotifier {
   /// Uygulama açılışı: kayıtlı veriyi (yoksa örnek veriyi) yükler ve
   /// "beni hatırla" ile kalan oturumu geri getirir.
   Future<void> baslat() async {
+    await db.ac();
+    if (await db.bosMu()) await db.hepsiniYaz(await _ornekVeri());
+    veri = await db.hepsiniOku();
     final prefs = await SharedPreferences.getInstance();
-    final kayitli = prefs.getString(_veriAnahtari);
-    veri = kayitli != null ? Veritabani.fromJson(jsonDecode(kayitli) as Map<String, dynamic>) : await _ornekVeri();
     final id = prefs.getString(_oturumAnahtari);
     final k = kullanicilar.where((x) => x.id == id && x.aktif).firstOrNull;
     if (k != null) {
@@ -92,48 +100,48 @@ class UygulamaDurumu extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<Veritabani> _ornekVeri() async => Veritabani.fromJson(
+  Future<VeriSeti> _ornekVeri() async => VeriSeti.fromJson(
       jsonDecode(await rootBundle.loadString('assets/ornek_veri.json', cache: false)) as Map<String, dynamic>);
-
-  Future<void> _kaydet() async {
-    notifyListeners();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_veriAnahtari, jsonEncode(veri!.toJson()));
-  }
 
   /// Tüm verileri silip örnek verileri yeniden yükler.
   Future<void> ornekVeriyiYukle() async {
-    veri = await _ornekVeri();
+    await db.hepsiniYaz(await _ornekVeri());
+    veri = await db.hepsiniOku();
     seciliTesisId = null;
     seciliYil = null;
     final id = oturum?.id;
     oturum = kullanicilar.where((x) => x.id == id).firstOrNull ?? kullanicilar.first;
     gorunen = oturum;
-    await _kaydet();
+    notifyListeners();
   }
 
   // ------------------------------------------------------------ veri girişi
 
-  Future<void> kayitKaydet(Tesis tesis, String ay, Map<String, double> tuketim) {
+  Future<void> kayitKaydet(Tesis tesis, String ay, Map<String, double> tuketim) async {
+    await db.kayitKaydet(tesis.id, ay, tuketim);
     tesis.kayitKaydet(ay, tuketim);
-    return _kaydet();
+    notifyListeners();
   }
 
-  Future<void> kayitSil(Tesis tesis, String ay) {
+  Future<void> kayitSil(Tesis tesis, String ay) async {
+    await db.kayitSil(tesis.id, ay);
     tesis.kayitSil(ay);
-    return _kaydet();
+    notifyListeners();
   }
 
   // ------------------------------------------------------------ tesisler
 
   /// Yeni tesisi ekler ya da mevcut tesisin bilgilerini kaydeder.
-  Future<void> tesisKaydet(Tesis tesis) {
+  Future<void> tesisKaydet(Tesis tesis) async {
+    await db.tesisKaydet(tesis);
     if (!veri!.tesisler.contains(tesis)) veri!.tesisler.add(tesis);
-    return _kaydet();
+    notifyListeners();
   }
 
   /// Tesisi, kayıtlarını ve kullanıcılardaki atamasını siler.
-  Future<void> tesisSil(Tesis tesis) {
+  Future<void> tesisSil(Tesis tesis) async {
+    // Veritabanında kayıtlar ve atamalar ON DELETE CASCADE ile silinir.
+    await db.tesisSil(tesis.id);
     veri!.tesisler.remove(tesis);
     final liste = veri!.kullanicilar;
     for (var i = 0; i < liste.length; i++) {
@@ -142,7 +150,7 @@ class UygulamaDurumu extends ChangeNotifier {
       }
     }
     if (seciliTesisId == tesis.id) seciliTesisId = null;
-    return _kaydet();
+    notifyListeners();
   }
 
   // ------------------------------------------------------------ kullanıcılar
@@ -161,19 +169,21 @@ class UygulamaDurumu extends ChangeNotifier {
     if (!yeni.any((x) => x.rol == Rol.sistemYoneticisi && x.aktif)) {
       return 'En az bir aktif sistem yöneticisi kalmalı.';
     }
+    await db.kullaniciKaydet(k);
     liste
       ..clear()
       ..addAll(yeni);
     if (oturum?.id == k.id) oturum = k;
     if (gorunen?.id == k.id) gorunen = k;
-    await _kaydet();
+    notifyListeners();
     return null;
   }
 
   Future<String?> kullaniciSil(Kullanici k) async {
     if (k.id == oturum?.id) return 'Kendi hesabınızı silemezsiniz.';
+    await db.kullaniciSil(k.id);
     veri!.kullanicilar.removeWhere((x) => x.id == k.id);
-    await _kaydet();
+    notifyListeners();
     return null;
   }
 

@@ -33,7 +33,8 @@ lib/
     model.dart                    Tesisler, aylık kayıtlar, emisyon hesabı
     kullanici.dart                Roller, kullanıcı modeli, şifre özeti ve giriş kontrolü
     ozet.dart                     Yıllık toplamlar, karşılaştırmalar, hedef hesabı
-    durum.dart                    Veriyi yükleme/kaydetme, oturum, görünen tesisler
+    veritabani.dart               SQLite tabloları ve SQL işlemleri
+    durum.dart                    Veritabanı işlemleri, oturum, görünen tesisler
   ekranlar/
     giris_ekrani.dart             Giriş formu
     ana_sayfa.dart                Rolüne göre sekmeler, yan menü, önizleme şeridi

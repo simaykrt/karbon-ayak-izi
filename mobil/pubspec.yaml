@@ -12,11 +12,16 @@ dependencies:
   fl_chart: ^1.0.0
   shared_preferences: ^2.3.0
   crypto: ^3.0.3
+  sqflite: ^2.4.6
+  sqflite_common_ffi_web: ^1.2.2
+  path: ^1.9.1
+  sqflite_common: ^2.5.17
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
+  sqflite_common_ffi: ^2.4.7
 
 flutter:
   uses-material-design: true
