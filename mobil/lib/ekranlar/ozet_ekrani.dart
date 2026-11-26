@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../bilesenler/ortak.dart';
 import '../veri/durum.dart';
+import '../veri/faktorler.dart';
 import '../veri/model.dart';
 import '../veri/ozet.dart';
 
@@ -16,7 +17,6 @@ class OzetEkrani extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final durum = DurumKapsami.of(context);
-    final yayin = durum.yayin!;
     final tesisler = sabitTesis != null ? [sabitTesis!] : durum.seciliTesisler;
     final buYil = yilOzeti(tesisler, durum.yil);
     final gecenYil = yilOzeti(tesisler, durum.yil - 1);
@@ -26,104 +26,101 @@ class OzetEkrani extends StatelessWidget {
     final tesis = sabitTesis ?? durum.seciliTesis;
     final hedef = tesis == null ? null : hedefDurumu(tesis, durum.yil);
 
-    return RefreshIndicator(
-      onRefresh: durum.yenile,
-      child: ListView(
-        padding: const EdgeInsets.only(bottom: 24),
-        children: [
-          SeciciSerit(tesisGoster: sabitTesis == null),
-          if (!toplam.veriVar)
-            BosDurum('${durum.yil} yılı için veri yok.')
-          else ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _Gosterge(
-                      baslik: 'Toplam emisyon',
-                      deger: ton(toplam.toplam),
-                      birim: 't CO2e',
-                      alt: Row(children: [
-                        const Text('Geçen yıla göre ', style: TextStyle(fontSize: 12)),
-                        DegisimEtiketi(kiyas.yuzde, boyut: 12),
-                      ]),
-                    ),
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        SeciciSerit(tesisGoster: sabitTesis == null),
+        if (!toplam.veriVar)
+          BosDurum('${durum.yil} yılı için veri yok.')
+        else ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _Gosterge(
+                    baslik: 'Toplam emisyon',
+                    deger: ton(toplam.toplam),
+                    birim: 't CO2e',
+                    alt: Row(children: [
+                      const Text('Geçen yıla göre ', style: TextStyle(fontSize: 12)),
+                      DegisimEtiketi(kiyas.yuzde, boyut: 12),
+                    ]),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _Gosterge(
-                      baslik: 'Çalışan başına',
-                      deger: calisan == 0 ? '—' : ton(toplam.toplam * 12 / buYil.veriliAySayisi / calisan, 2),
-                      birim: 't / yıl',
-                      alt: Text('${buYil.veriliAySayisi}/12 ay veri', style: const TextStyle(fontSize: 12)),
-                    ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _Gosterge(
+                    baslik: 'Çalışan başına',
+                    deger: calisan == 0 ? '—' : ton(toplam.toplam * 12 / buYil.veriliAySayisi / calisan, 2),
+                    birim: 't / yıl',
+                    alt: Text('${buYil.veriliAySayisi}/12 ay veri', style: const TextStyle(fontSize: 12)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Bolum(
+            baslik: 'Kapsamlara göre dağılım',
+            child: Column(
+              children: [
+                for (var i = 0; i < 3; i++)
+                  _PayCubugu(
+                    etiket: kapsamAdlari[i],
+                    deger: toplam.kapsamlar[i],
+                    toplam: toplam.toplam,
+                    renk: kapsamRenkleri[i],
+                  ),
+              ],
+            ),
+          ),
+          Bolum(
+            baslik: 'Aylık emisyonlar (t CO2e)',
+            child: SizedBox(height: 220, child: _AylikGrafik(buYil)),
+          ),
+          Bolum(
+            baslik: 'En büyük 5 kaynak',
+            child: Column(
+              children: [
+                for (final e in toplam.siraliKaynaklar.take(5))
+                  _PayCubugu(
+                    etiket: kaynakHaritasi[e.key]?.ad ?? e.key,
+                    deger: e.value,
+                    toplam: toplam.toplam,
+                    renk: kapsamRenkleri[(kaynakHaritasi[e.key]?.kapsam ?? 1) - 1],
+                  ),
+              ],
+            ),
+          ),
+          if (hedef != null)
+            Bolum(
+              baslik: 'Azaltım hedefi: ${tesis!.hedef!.hedefYili} yılına kadar %${sayi(tesis.hedef!.yuzde)}',
+              sag: Chip(
+                label: Text(hedef.yolunda ? 'Yolunda' : 'Gerisinde'),
+                backgroundColor: (hedef.yolunda ? iyiRenk : kotuRenk).withValues(alpha: 0.12),
+                side: BorderSide.none,
+                visualDensity: VisualDensity.compact,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  LinearProgressIndicator(
+                    value: (hedef.gerceklesen / tesis.hedef!.yuzde).clamp(0.0, 1.0),
+                    minHeight: 8,
+                    color: hedef.yolunda ? iyiRenk : kotuRenk,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${tesis.hedef!.bazYili} yılına göre %${sayi(hedef.gerceklesen, 1)} azaltım. '
+                    '${durum.yil} için beklenen seviye ${ton(hedef.beklenen)} t, '
+                    'yıl sonu tahmini ${ton(hedef.yillikMevcut)} t.',
+                    style: const TextStyle(fontSize: 13),
                   ),
                 ],
               ),
             ),
-            Bolum(
-              baslik: 'Kapsamlara göre dağılım',
-              child: Column(
-                children: [
-                  for (var i = 0; i < 3; i++)
-                    _PayCubugu(
-                      etiket: kapsamAdlari[i],
-                      deger: toplam.kapsamlar[i],
-                      toplam: toplam.toplam,
-                      renk: kapsamRenkleri[i],
-                    ),
-                ],
-              ),
-            ),
-            Bolum(
-              baslik: 'Aylık emisyonlar (t CO2e)',
-              child: SizedBox(height: 220, child: _AylikGrafik(buYil)),
-            ),
-            Bolum(
-              baslik: 'En büyük 5 kaynak',
-              child: Column(
-                children: [
-                  for (final e in toplam.siraliKaynaklar.take(5))
-                    _PayCubugu(
-                      etiket: yayin.kaynaklar[e.key]?.ad ?? e.key,
-                      deger: e.value,
-                      toplam: toplam.toplam,
-                      renk: kapsamRenkleri[(yayin.kaynaklar[e.key]?.kapsam ?? 1) - 1],
-                    ),
-                ],
-              ),
-            ),
-            if (hedef != null)
-              Bolum(
-                baslik: 'Azaltım hedefi: ${tesis!.hedef!.hedefYili} yılına kadar %${sayi(tesis.hedef!.yuzde)}',
-                sag: Chip(
-                  label: Text(hedef.yolunda ? 'Yolunda' : 'Gerisinde'),
-                  backgroundColor: (hedef.yolunda ? iyiRenk : kotuRenk).withValues(alpha: 0.12),
-                  side: BorderSide.none,
-                  visualDensity: VisualDensity.compact,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    LinearProgressIndicator(
-                      value: (hedef.gerceklesen / tesis.hedef!.yuzde).clamp(0.0, 1.0),
-                      minHeight: 8,
-                      color: hedef.yolunda ? iyiRenk : kotuRenk,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '${tesis.hedef!.bazYili} yılına göre %${sayi(hedef.gerceklesen, 1)} azaltım. '
-                      '${durum.yil} için beklenen seviye ${ton(hedef.beklenen)} t, '
-                      'yıl sonu tahmini ${ton(hedef.yillikMevcut)} t.',
-                      style: const TextStyle(fontSize: 13),
-                    ),
-                  ],
-                ),
-              ),
-          ],
         ],
-      ),
+      ],
     );
   }
 }

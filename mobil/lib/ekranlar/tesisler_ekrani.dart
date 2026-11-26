@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../bilesenler/ortak.dart';
 import '../veri/durum.dart';
+import '../veri/kullanici.dart';
 import '../veri/model.dart';
 import '../veri/ozet.dart';
 import 'tesis_detay_ekrani.dart';
+import 'tesis_formu.dart';
 
 IconData tesisIkonu(String tur) {
   if (tur.startsWith('Fabrika')) return Icons.factory_outlined;
@@ -23,14 +25,21 @@ class TesislerEkrani extends StatelessWidget {
     final tesisler = durum.gorunurTesisler;
     final yil = durum.yil;
 
-    return Column(
-      children: [
-        const SeciciSerit(tesisGoster: false),
-        Expanded(
-          child: RefreshIndicator(
-            onRefresh: durum.yenile,
+    final yonetici = durum.gorunen?.rol == Rol.sistemYoneticisi;
+    return Scaffold(
+      floatingActionButton: yonetici
+          ? FloatingActionButton.extended(
+              icon: const Icon(Icons.add),
+              label: const Text('Tesis ekle'),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TesisFormu())),
+            )
+          : null,
+      body: Column(
+        children: [
+          const SeciciSerit(tesisGoster: false),
+          Expanded(
             child: GridView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 88),
               gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                 maxCrossAxisExtent: 260,
                 mainAxisExtent: 168,
@@ -41,8 +50,8 @@ class TesislerEkrani extends StatelessWidget {
               itemBuilder: (context, i) => _TesisKarti(tesisler[i], yil),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

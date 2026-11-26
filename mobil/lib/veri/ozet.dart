@@ -1,4 +1,4 @@
-/// Yayın verisinden yıllık özetler ve karşılaştırmalar üretir.
+/// Tesislerin aylık sonuçlarından yıllık özetler ve karşılaştırmalar üretir.
 library;
 
 import 'model.dart';

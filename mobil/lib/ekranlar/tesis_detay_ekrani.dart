@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../bilesenler/ortak.dart';
+import '../veri/durum.dart';
+import '../veri/kullanici.dart';
 import '../veri/model.dart';
 import 'ozet_ekrani.dart';
+import 'tesis_formu.dart';
 import 'tesisler_ekrani.dart';
 
 /// Tek bir tesisin özet sayfası (Tesisler ızgarasından açılır).
@@ -21,7 +24,17 @@ class TesisDetayEkrani extends StatelessWidget {
     ].where((b) => b.isNotEmpty).join(' · ');
 
     return Scaffold(
-      appBar: AppBar(title: Text(tesis.ad)),
+      appBar: AppBar(
+        title: Text(tesis.ad),
+        actions: [
+          if (DurumKapsami.of(context).gorunen?.rol == Rol.sistemYoneticisi)
+            IconButton(
+              tooltip: 'Düzenle',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => TesisFormu(tesis: tesis))),
+            ),
+        ],
+      ),
       body: Column(
         children: [
           Container(

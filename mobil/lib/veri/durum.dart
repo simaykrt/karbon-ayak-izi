@@ -1,33 +1,23 @@
 /// Uygulamanın verisi, oturum ve kullanıcının seçimleri (tesis, yıl).
 ///
-/// Veri sırası: 1) internetteki yayın dosyası, 2) telefonda saklanan son
-/// kopya, 3) uygulamayla gelen örnek dosya.
+/// Veriler cihazda (shared_preferences) JSON olarak saklanır. İlk açılışta
+/// uygulamayla gelen örnek veri (assets/ornek_veri.json) yüklenir.
 library;
 
-import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart' show rootBundle;
-import 'package:http/http.dart' as http;
+import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'kullanici.dart';
 import 'model.dart';
 
-/// Web uygulamasından yayınlanan dosyanın adresi (GitHub Pages).
-const yayinAdresi = 'https://simaykrt.github.io/karbon-ayak-izi/veri/yayin.json';
-
-const _onbellekAnahtari = 'son_yayin';
+const _veriAnahtari = 'veri_v2';
 const _oturumAnahtari = 'oturum_kullanici';
 
-enum VeriKaynagi { internet, onbellek, ornek }
-
 class UygulamaDurumu extends ChangeNotifier {
-  Yayin? yayin;
-  VeriKaynagi? kaynak;
-  bool yukleniyor = false;
-  String? hata;
+  Veritabani? veri;
 
   /// Giriş yapan kullanıcı
   Kullanici? oturum;
@@ -40,18 +30,15 @@ class UygulamaDurumu extends ChangeNotifier {
   String? seciliTesisId;
   int? seciliYil;
 
-  List<Kullanici> get kullanicilar {
-    final liste = yayin?.kullanicilar ?? const [];
-    return liste.isEmpty ? varsayilanKullanicilar : liste;
-  }
+  List<Kullanici> get kullanicilar => veri?.kullanicilar ?? const [];
 
   /// Görüntülenen kullanıcının görebildiği tesisler
   List<Tesis> get gorunurTesisler {
-    final y = yayin;
+    final v = veri;
     final k = gorunen;
-    if (y == null || k == null) return [];
-    if (k.rol.tumTesisler) return y.tesisler;
-    return y.tesisler.where((t) => k.tesisler.contains(t.id)).toList();
+    if (v == null || k == null) return [];
+    if (k.rol.tumTesisler) return v.tesisler;
+    return v.tesisler.where((t) => k.tesisler.contains(t.id)).toList();
   }
 
   List<Tesis> get seciliTesisler {
@@ -66,7 +53,8 @@ class UygulamaDurumu extends ChangeNotifier {
     return seciliTesisId == null ? null : seciliTesisler.firstOrNull;
   }
 
-  int get yil => seciliYil ?? yayin?.raporYili ?? DateTime.now().year;
+  /// Seçili yıl; seçilmemişse verisi olan en son yıl
+  int get yil => seciliYil ?? veri?.yillar.firstOrNull ?? DateTime.now().year;
 
   bool get onizleme => gorunen != null && oturum != null && gorunen!.id != oturum!.id;
 
@@ -87,24 +75,109 @@ class UygulamaDurumu extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Uygulama açılışı: kayıtlı/örnek veriyi yükler, "beni hatırla" ile kalan
-  /// oturumu geri getirir. İnternetten güncelleme arka planda sürer.
+  // ------------------------------------------------------------ yükleme / kaydetme
+
+  /// Uygulama açılışı: kayıtlı veriyi (yoksa örnek veriyi) yükler ve
+  /// "beni hatırla" ile kalan oturumu geri getirir.
   Future<void> baslat() async {
     final prefs = await SharedPreferences.getInstance();
-    final kayitli = prefs.getString(_onbellekAnahtari);
-    if (kayitli != null) {
-      _uygula(kayitli, VeriKaynagi.onbellek);
-    } else {
-      _uygula(await rootBundle.loadString('assets/ornek_yayin.json'), VeriKaynagi.ornek);
-    }
+    final kayitli = prefs.getString(_veriAnahtari);
+    veri = kayitli != null ? Veritabani.fromJson(jsonDecode(kayitli) as Map<String, dynamic>) : await _ornekVeri();
     final id = prefs.getString(_oturumAnahtari);
     final k = kullanicilar.where((x) => x.id == id && x.aktif).firstOrNull;
     if (k != null) {
       oturum = k;
       gorunen = k;
     }
-    unawaited(yenile());
+    notifyListeners();
   }
+
+  Future<Veritabani> _ornekVeri() async => Veritabani.fromJson(
+      jsonDecode(await rootBundle.loadString('assets/ornek_veri.json', cache: false)) as Map<String, dynamic>);
+
+  Future<void> _kaydet() async {
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_veriAnahtari, jsonEncode(veri!.toJson()));
+  }
+
+  /// Tüm verileri silip örnek verileri yeniden yükler.
+  Future<void> ornekVeriyiYukle() async {
+    veri = await _ornekVeri();
+    seciliTesisId = null;
+    seciliYil = null;
+    final id = oturum?.id;
+    oturum = kullanicilar.where((x) => x.id == id).firstOrNull ?? kullanicilar.first;
+    gorunen = oturum;
+    await _kaydet();
+  }
+
+  // ------------------------------------------------------------ veri girişi
+
+  Future<void> kayitKaydet(Tesis tesis, String ay, Map<String, double> tuketim) {
+    tesis.kayitKaydet(ay, tuketim);
+    return _kaydet();
+  }
+
+  Future<void> kayitSil(Tesis tesis, String ay) {
+    tesis.kayitSil(ay);
+    return _kaydet();
+  }
+
+  // ------------------------------------------------------------ tesisler
+
+  /// Yeni tesisi ekler ya da mevcut tesisin bilgilerini kaydeder.
+  Future<void> tesisKaydet(Tesis tesis) {
+    if (!veri!.tesisler.contains(tesis)) veri!.tesisler.add(tesis);
+    return _kaydet();
+  }
+
+  /// Tesisi, kayıtlarını ve kullanıcılardaki atamasını siler.
+  Future<void> tesisSil(Tesis tesis) {
+    veri!.tesisler.remove(tesis);
+    final liste = veri!.kullanicilar;
+    for (var i = 0; i < liste.length; i++) {
+      if (liste[i].tesisler.contains(tesis.id)) {
+        liste[i] = liste[i].kopya(tesisler: liste[i].tesisler.where((id) => id != tesis.id).toList());
+      }
+    }
+    if (seciliTesisId == tesis.id) seciliTesisId = null;
+    return _kaydet();
+  }
+
+  // ------------------------------------------------------------ kullanıcılar
+
+  /// Kullanıcıyı ekler ya da günceller. Kural ihlalinde hata mesajını döner.
+  Future<String?> kullaniciKaydet(Kullanici k) async {
+    final liste = veri!.kullanicilar;
+    final eposta = k.eposta.trim().toLowerCase();
+    if (liste.any((x) => x.id != k.id && x.eposta.toLowerCase() == eposta)) {
+      return 'Bu e-posta adresiyle kayıtlı başka bir kullanıcı var.';
+    }
+    if (k.rol == Rol.tesisMuduru && k.tesisler.length != 1) return 'Tesis müdürüne tek bir tesis atanmalı.';
+    if (k.rol == Rol.personel && k.tesisler.isEmpty) return 'Personele en az bir tesis atanmalı.';
+    final yeni = [for (final x in liste) x.id == k.id ? k : x];
+    if (!liste.any((x) => x.id == k.id)) yeni.add(k);
+    if (!yeni.any((x) => x.rol == Rol.sistemYoneticisi && x.aktif)) {
+      return 'En az bir aktif sistem yöneticisi kalmalı.';
+    }
+    liste
+      ..clear()
+      ..addAll(yeni);
+    if (oturum?.id == k.id) oturum = k;
+    if (gorunen?.id == k.id) gorunen = k;
+    await _kaydet();
+    return null;
+  }
+
+  Future<String?> kullaniciSil(Kullanici k) async {
+    if (k.id == oturum?.id) return 'Kendi hesabınızı silemezsiniz.';
+    veri!.kullanicilar.removeWhere((x) => x.id == k.id);
+    await _kaydet();
+    return null;
+  }
+
+  // ------------------------------------------------------------ oturum
 
   /// Hata varsa mesajını döner, başarılıysa null.
   Future<String?> girisYap(String eposta, String sifre, {required bool hatirla}) async {
@@ -126,39 +199,6 @@ class UygulamaDurumu extends ChangeNotifier {
     await prefs.remove(_oturumAnahtari);
     oturum = null;
     gorunenAyarla(null);
-  }
-
-  Future<void> yenile() async {
-    yukleniyor = true;
-    hata = null;
-    notifyListeners();
-    try {
-      // Tarayıcı/CDN önbelleğine takılmamak için adrese zaman damgası eklenir.
-      final adres = Uri.parse('$yayinAdresi?t=${DateTime.now().millisecondsSinceEpoch}');
-      final cevap = await http.get(adres).timeout(const Duration(seconds: 15));
-      if (cevap.statusCode != 200) throw Exception('Sunucu ${cevap.statusCode} döndürdü');
-      final metin = utf8.decode(cevap.bodyBytes);
-      _uygula(metin, VeriKaynagi.internet);
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_onbellekAnahtari, metin);
-    } catch (e) {
-      hata = 'Güncel veriler alınamadı. İnternet bağlantınızı kontrol edin.';
-      debugPrint('Yayın indirilemedi: $e');
-    } finally {
-      yukleniyor = false;
-      notifyListeners();
-    }
-  }
-
-  void _uygula(String metin, VeriKaynagi k) {
-    final yeni = Yayin.fromJson(jsonDecode(metin) as Map<String, dynamic>);
-    yayin = yeni;
-    kaynak = k;
-    // Kullanıcı bilgileri yeni yayında değiştiyse güncel hâli kullanılır.
-    if (oturum != null) oturum = kullanicilar.where((x) => x.id == oturum!.id).firstOrNull ?? oturum;
-    if (gorunen != null) gorunen = kullanicilar.where((x) => x.id == gorunen!.id).firstOrNull ?? gorunen;
-    if (seciliTesisId != null && !gorunurTesisler.any((t) => t.id == seciliTesisId)) seciliTesisId = null;
-    if (seciliYil != null && !yeni.yillar.contains(seciliYil)) seciliYil = null;
   }
 }
 

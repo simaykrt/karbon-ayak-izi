@@ -4,9 +4,10 @@ import '../bilesenler/ortak.dart';
 import '../veri/durum.dart';
 import '../veri/kullanici.dart';
 import 'ana_sayfa.dart';
+import 'kullanici_formu.dart';
 
-/// Sistem yöneticisi: kullanıcıları listeler ve istediği kullanıcının
-/// ekranlarını o kullanıcı gibi açar. Hesaplar web uygulamasında yönetilir.
+/// Sistem yöneticisi: kullanıcıları listeler, ekler, düzenler ve istediği
+/// kullanıcının ekranlarını o kullanıcı gibi açar.
 class KullanicilarEkrani extends StatefulWidget {
   const KullanicilarEkrani({super.key});
 
@@ -33,63 +34,67 @@ class _KullanicilarEkraniState extends State<KullanicilarEkrani> {
         .where((k) => aranan.isEmpty || k.adSoyad.toLowerCase().contains(aranan) || k.eposta.contains(aranan))
         .toList();
 
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: TextField(
-            controller: _arama,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              hintText: 'Ad veya e-posta ara',
-              prefixIcon: const Icon(Icons.search),
-              isDense: true,
-              suffixIcon: _arama.text.isEmpty
-                  ? null
-                  : IconButton(
-                      icon: const Icon(Icons.clear),
-                      onPressed: () => setState(_arama.clear),
-                    ),
+    return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        icon: const Icon(Icons.person_add_alt),
+        label: const Text('Kullanıcı ekle'),
+        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const KullaniciFormu())),
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: TextField(
+              controller: _arama,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                hintText: 'Ad veya e-posta ara',
+                prefixIcon: const Icon(Icons.search),
+                isDense: true,
+                suffixIcon: _arama.text.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.clear),
+                        onPressed: () => setState(_arama.clear),
+                      ),
+              ),
             ),
           ),
-        ),
-        SizedBox(
-          height: 40,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            children: [
-              for (final r in [null, ...Rol.values])
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: ChoiceChip(
-                    label: Text(r?.ad ?? 'Tümü'),
-                    selected: _rolFiltresi == r,
-                    onSelected: (_) => setState(() => _rolFiltresi = r),
+          SizedBox(
+            height: 40,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              children: [
+                for (final r in [null, ...Rol.values])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      label: Text(r?.ad ?? 'Tümü'),
+                      selected: _rolFiltresi == r,
+                      onSelected: (_) => setState(() => _rolFiltresi = r),
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-          child: Row(
-            children: [
-              Text('${liste.length} kullanıcı', style: const TextStyle(fontSize: 12, color: soluk)),
-              const Spacer(),
-              const Text('Ekleme ve düzenleme web uygulamasında', style: TextStyle(fontSize: 12, color: soluk)),
-            ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text('${liste.length} kullanıcı', style: const TextStyle(fontSize: 12, color: soluk)),
+            ),
           ),
-        ),
-        Expanded(
-          child: ListView.separated(
-            padding: const EdgeInsets.only(bottom: 24),
-            itemCount: liste.length,
-            separatorBuilder: (_, __) => const Divider(height: 1, indent: 72),
-            itemBuilder: (context, i) => _KullaniciSatiri(liste[i]),
+          Expanded(
+            child: ListView.separated(
+              padding: const EdgeInsets.only(bottom: 88),
+              itemCount: liste.length,
+              separatorBuilder: (_, __) => const Divider(height: 1, indent: 72),
+              itemBuilder: (context, i) => _KullaniciSatiri(liste[i]),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -102,7 +107,7 @@ class _KullaniciSatiri extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final durum = DurumKapsami.of(context);
-    final tesisAdlari = {for (final t in durum.yayin!.tesisler) t.id: t.ad};
+    final tesisAdlari = {for (final t in durum.veri!.tesisler) t.id: t.ad};
     final tesisler = k.rol.tumTesisler ? 'Tüm tesisler' : k.tesisler.map((id) => tesisAdlari[id] ?? id).join(', ');
     return ListTile(
       tileColor: Colors.white,
@@ -152,6 +157,19 @@ class _KullaniciSatiri extends StatelessWidget {
             _Bilgi('Tesisler', tesisler),
             _Bilgi('Durum', k.aktif ? 'Aktif' : 'Pasif'),
             const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('Düzenle'),
+                onPressed: () {
+                  final gezgin = Navigator.of(context);
+                  gezgin.pop();
+                  gezgin.push(MaterialPageRoute(builder: (_) => KullaniciFormu(kullanici: k)));
+                },
+              ),
+            ),
+            const SizedBox(height: 8),
             SizedBox(
               width: double.infinity,
               child: ElevatedButton.icon(

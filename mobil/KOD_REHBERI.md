@@ -1,145 +1,145 @@
 # Kod Rehberi
 
-Bu rehber mobil uygulamanın nasıl çalıştığını dosya dosya anlatır. Sonunda ders notundaki konuların uygulamada nerede kullanıldığı ve sunumda sorulabilecek sorular var.
+Bu rehber uygulamanın nasıl çalıştığını dosya dosya anlatır. Sonunda ders notundaki konuların uygulamada nerede kullanıldığı ve sunumda sorulabilecek sorular var.
 
-## 1. Genel mimari
+## 1. Genel yapı
 
-Mobil uygulama **sadece okuma** yapar. Veri girişi, hesaplamalar ve kullanıcı yönetimi web uygulamasında yapılır. Sonuçlar ve kullanıcı hesapları `yayin.json` dosyasına yazılır ve GitHub Pages üzerinden yayınlanır. Mobil uygulama bu dosyayı indirir, kullanıcıyı giriş yaptırır ve rolüne göre ekranları gösterir.
+Uygulamanın tamamı Flutter ile yazıldı. Aynı kod Android'de (APK), iPhone'da ve tarayıcıda çalışır. Giriş, veri girişi, hesaplama, karşılaştırma, tesis ve kullanıcı yönetimi bu tek uygulamadadır.
 
-Bu ayrımın nedeni: Gerçek şirketlerde veri girişini ve kontrolü yetkili personel yapar, yöneticiler sonuçları izler. Hesaplama tek yerde (webde) yapıldığı için iki uygulama her zaman aynı sonucu gösterir.
+Veriler cihazda `shared_preferences` ile JSON olarak saklanır. İlk açılışta `assets/ornek_veri.json` dosyasındaki örnek veriler (8 tesis, 2023'ten bugüne aylık tüketimler, 7 kullanıcı) yüklenir.
 
-Uygulamanın katmanları:
+Katmanlar:
 
 ```
-Ekranlar (ekranlar/)            →  Kullanıcının gördüğü arayüz
-Durum (veri/durum.dart)         →  Veriyi indirir, saklar; oturumu ve görünen tesisleri tutar
-Özetleme (veri/ozet.dart)       →  Toplamlar ve karşılaştırmalar (saf Dart, Flutter'a bağımlı değil)
-Model (veri/model.dart,         →  JSON → Dart nesneleri, roller ve kullanıcılar
+Ekranlar (ekranlar/)              →  Kullanıcının gördüğü arayüz ve formlar
+Durum (veri/durum.dart)           →  Veriyi yükler ve kaydeder; oturumu ve seçimleri tutar
+Özetleme (veri/ozet.dart)         →  Yıllık toplamlar ve karşılaştırmalar
+Model (veri/model.dart,           →  Tesisler, aylık kayıtlar, emisyon hesabı, kullanıcılar
        veri/kullanici.dart)
+Faktörler (veri/faktorler.dart)   →  Emisyon kaynakları ve faktörleri
 ```
 
 ### Roller
 
 | Rol | Sekmeler | Gördüğü tesisler |
 |---|---|---|
-| Sistem yöneticisi | Özet, Tesisler, Karşılaştırma, Öneriler, Kullanıcılar | Tümü |
-| Genel müdür | Özet, Tesisler, Karşılaştırma, Öneriler | Tümü |
-| Tesis müdürü | Özet, Karşılaştırma, Öneriler | Kendi tesisi |
-| Personel | Özet, Karşılaştırma, Öneriler | Atandığı tesisler |
+| Sistem yöneticisi | Özet, Veri Girişi, Karşılaştırma, Tesisler, Kullanıcılar | Tümü |
+| Personel | Özet, Veri Girişi, Karşılaştırma | Atandığı tesisler |
+| Genel müdür | Özet, Karşılaştırma, Tesisler | Tümü |
+| Tesis müdürü | Özet, Karşılaştırma | Kendi tesisi |
 
 ## 2. Dosyalar
 
-### `lib/veri/kullanici.dart` – Roller ve kullanıcılar
-- `Rol` bir **enum**'dur ve her değerin alanları vardır: yayın dosyasındaki adı (`anahtar`) ve ekranda görünen adı (`ad`). `tumTesisler` getter'ı, rolün bütün tesisleri görüp göremeyeceğini söyler.
-- `Kullanici` sınıfının alanları `final`'dır ve constructor'ı `const`'tur; `fromJson` factory constructor'ı JSON'dan nesne üretir.
-- `sifreOzeti()`: Şifre açık metin olarak saklanmaz. `karbon-ayak-izi|eposta|şifre` metninin SHA-256 özeti (`crypto` paketi) tutulur. Web uygulaması aynı yöntemi kullandığı için iki tarafta aynı hesaplarla giriş yapılır.
-- `girisDogrula()`: E-posta ve şifreyi kontrol eder; hesap pasifse girişe izin vermez. Dönüş tipi bir **record**: `(kullanici:, hata:)`.
-- `varsayilanKullanicilar`: Yayın dosyasında kullanıcı listesi yoksa kullanılan demo hesaplar.
+### `lib/veri/faktorler.dart` – Emisyon faktörleri
+`Kaynak` sınıfı bir emisyon kaynağını anlatır: anahtar, ad, birim, kapsam (1, 2, 3), grup ve faktör (kg CO2e / birim). `kaynaklar` listesi `const` olarak tanımlıdır; `kaynakHaritasi` anahtardan kaynağa hızlı erişim için bir `Map`'tir.
 
 ### `lib/veri/model.dart` – Veri modeli
-`yayin.json` dosyasındaki her yapının bir Dart sınıfı var: `Yayin`, `Tesis`, `AySonucu`, `Oneri`, `Hedef`, `KaynakBilgisi`. Her sınıfta bir `fromJson` **factory constructor** bulunur; JSON'dan gelen `Map<String, dynamic>` değerini tipli bir nesneye çevirir. `Yayin.kullanicilar` web uygulamasında tanımlanan kullanıcıları taşır.
+- `Tesis`: ad, tür, şehir, çalışan sayısı, isteğe bağlı azaltım hedefi ve `kayitlar`. `kayitlar` bir iç içe `Map`'tir: ay anahtarı (`2026-03`) → kaynak anahtarı → tüketim miktarı.
+- `AySonucu.hesapla(tuketim)`: Her kaynak için **emisyon = miktar × faktör** hesaplar; sonuçları kapsamlara ve kaynaklara göre toplar.
+- `Tesis.aylar`: Kayıtlardan hesaplanan aylık sonuçlar. Sonuç bir kez hesaplanıp saklanır (`??=`); kayıt eklenince ya da silinince yeniden hesaplanır.
+- `Veritabani`: bütün tesisler ve kullanıcılar. Her sınıfta `fromJson` (**factory constructor**) ve `toJson` var; veri bu ikisiyle cihaza yazılır ve geri okunur.
 
-### `lib/veri/ozet.dart` – Özetleme
-- `Toplam`: bir veya birden çok ayın emisyonlarını toplayan sınıf.
-- `yilOzeti(tesisler, yil)`: verilen tesislerin 12 aylık dökümünü ve yıl toplamını hesaplar.
-- `ayniAylarKarsilastir(a, b)`: İki yılı **sadece ikisinde de verisi olan aylar** üzerinden karşılaştırır; bitmemiş bir yıl tam yılla haksız şekilde kıyaslanmaz.
-- `hedefDurumu(tesis, yil)`: Baz yılından hedef yılına doğrusal bir azalma çizgisi varsayar ve yıl sonu tahminini bu çizgiyle karşılaştırır.
+### `lib/veri/kullanici.dart` – Roller ve kullanıcılar
+- `Rol` alanları olan bir **enum**'dur: kayıtlı verideki adı (`anahtar`) ve ekranda görünen adı (`ad`). `tumTesisler` getter'ı rolün bütün tesisleri görüp göremeyeceğini söyler.
+- `Kullanici` sınıfının alanları `final`'dır. Düzenleme için `kopya()` metodu, değiştirilen alanlarla yeni bir nesne üretir.
+- `sifreOzeti()`: Şifre açık metin olarak saklanmaz; `karbon-ayak-izi|eposta|şifre` metninin SHA-256 özeti (`crypto` paketi) tutulur.
+- `girisDogrula()`: E-posta ve şifreyi kontrol eder, pasif hesabı içeri almaz. Dönüş tipi bir **record**: `(kullanici:, hata:)`.
 
 ### `lib/veri/durum.dart` – Uygulama durumu
-- `UygulamaDurumu`, `ChangeNotifier` sınıfından türer. Veri, oturum ya da seçim değişince `notifyListeners()` çağrılır ve ekranlar yeniden çizilir.
-- `oturum`: giriş yapan kullanıcı. `gorunen`: ekranları gösterilen kullanıcı. İkisi normalde aynıdır; sistem yöneticisi başka bir kullanıcının ekranlarını önizlerken `gorunen` o kullanıcı olur.
-- `gorunurTesisler`: görünen kullanıcının rolüne göre görebileceği tesisler. Bütün ekranlar tesis listesini buradan alır; böylece bir personel başka tesislerin verisini hiçbir ekranda göremez.
-- **Açılış** (`baslat`): telefonda kayıtlı son veri (yoksa uygulamayla gelen örnek veri) yüklenir, "Beni hatırla" ile kaydedilmiş oturum geri getirilir, internetten güncelleme arka planda başlar.
-- `girisYap` / `cikisYap`: "Beni hatırla" seçiliyse kullanıcı kimliği `shared_preferences` ile telefonda saklanır.
-- `DurumKapsami`, bir `InheritedNotifier`'dır; her ekran `DurumKapsami.of(context)` ile durumu okur.
+- `UygulamaDurumu`, `ChangeNotifier`'dan türer. Veri, oturum ya da seçim değişince `notifyListeners()` çağrılır ve ekranlar yeniden çizilir.
+- `baslat()`: Cihazda kayıtlı veriyi (yoksa örnek veriyi) yükler, "beni hatırla" ile kalan oturumu geri getirir.
+- `kayitKaydet`, `kayitSil`, `tesisKaydet`, `tesisSil`, `kullaniciKaydet`, `kullaniciSil`: Her değişiklikten sonra veri JSON'a çevrilip `shared_preferences`'a yazılır.
+- `kullaniciKaydet` kuralları denetler: aynı e-posta iki kez kullanılamaz, tesis müdürüne tek tesis, personele en az bir tesis atanır, en az bir aktif sistem yöneticisi kalır.
+- `oturum`: giriş yapan kullanıcı. `gorunen`: ekranları gösterilen kullanıcı. Sistem yöneticisi başka bir kullanıcının ekranlarını önizlerken `gorunen` o kullanıcı olur.
+- `gorunurTesisler`: görünen kullanıcının görebileceği tesisler. Bütün ekranlar tesis listesini buradan alır; personel başka tesislerin verisini hiçbir ekranda göremez, başka tesise veri giremez.
+- `DurumKapsami`, bir `InheritedNotifier`'dır; ekranlar durumu `DurumKapsami.of(context)` ile okur.
+
+### `lib/veri/ozet.dart` – Özetleme
+- `yilOzeti(tesisler, yil)`: 12 aylık döküm ve yıl toplamı.
+- `ayniAylarKarsilastir(a, b)`: İki yılı **sadece ikisinde de verisi olan aylar** üzerinden karşılaştırır.
+- `hedefDurumu(tesis, yil)`: Baz yılından hedef yılına doğrusal azalma varsayar, yıl sonu tahminini buna göre değerlendirir.
 
 ### `lib/main.dart` – Başlangıç
-- Uygulamanın teması burada: koyu grafit üst çubuk, ince çizgili beyaz kartlar, yeşil ana renk (web uygulamasıyla aynı).
-- `Baslangic` ekranı açılışta **FutureBuilder** kullanır: veri ve oturum yüklenirken logo gösterilir; yükleme bitince oturum varsa ana sayfa, yoksa giriş ekranı açılır.
+- Tema: beyaz üst çubuk ve altında yeşil çizgi, ince çizgili beyaz kartlar, yeşil ana renk.
+- `Baslangic` **FutureBuilder** kullanır: veriler yüklenirken logo görünür; sonra oturum varsa ana sayfa, yoksa giriş ekranı açılır.
 
 ### `lib/ekranlar/giris_ekrani.dart`
-`Form` ve iki `TextFormField` (e-posta ve şifre) kullanır; `validator` boş ya da hatalı alanları işaretler. Şifre alanındaki göz düğmesi `obscureText` değerini değiştirir. "Beni hatırla" bir `Checkbox`'tır. Giriş sürerken düğmede yükleme göstergesi görünür (`async`/`await`). Başarılı girişte `Navigator.pushReplacement` ile ana sayfa açılır; geri tuşu giriş ekranına dönmez.
+`Form` ve iki `TextFormField` (e-posta, şifre); `validator` boş alanları işaretler. Göz düğmesi `obscureText`'i değiştirir, "Beni hatırla" bir `Checkbox`'tır. Başarılı girişte `Navigator.pushReplacement` ile ana sayfa açılır.
 
 ### `lib/ekranlar/ana_sayfa.dart`
-- `_sekmeler(rol)` fonksiyonu, rolüne göre hangi sekmelerin açılacağını bir `switch` ifadesiyle belirler.
-- `Scaffold`'un `drawer` parametresiyle soldan açılan menü: kullanıcı bilgisi, verileri yenileme, hakkında ve çıkış. Çıkışta `Navigator.pushAndRemoveUntil` ile giriş ekranına dönülür ve geri tuşu ana sayfaya dönmez.
-- Ekranlar `IndexedStack` içinde tutulur; sekme değiştirince ekranlar silinmez, seçimler korunur.
-- Önizlemede üstte mavi bir şerit, personelde veri girişinin webden yapıldığını hatırlatan yeşil bir şerit, internet yoksa sarı bir şerit çıkar.
+- `_sekmeler(rol)` rolüne göre sekmeleri bir `switch` ifadesiyle belirler.
+- `drawer`: kullanıcı bilgisi, (yönetici için) örnek verileri geri yükleme, hakkında, çıkış.
+- Ekranlar `IndexedStack` içinde tutulur; sekme değişince seçimler kaybolmaz.
 
-### `lib/ekranlar/tesisler_ekrani.dart` ve `tesis_detay_ekrani.dart`
-Tesisler `GridView.builder` ile ızgara şeklinde dizilir; her kartta tür simgesi, şehir, yıllık emisyon ve geçen yıla göre değişim var. Karta dokununca `Navigator.push` ile tesis detay sayfası açılır. Detay sayfası Özet ekranını o tesis için yeniden kullanır (`OzetEkrani(sabitTesis: tesis)`).
+### `lib/ekranlar/veri_girisi_ekrani.dart`
+Tesis, ay ve yıl `DropdownButtonFormField` ile seçilir. Kaynaklar üç `ExpansionTile` içinde kapsamlara göre gruplanır; her kaynak için birim gösteren bir `TextFormField` var. `validator` sayı olmayan ve negatif değerleri reddeder. Yazdıkça (`onChanged` + `setState`) kapsam ve ay toplamı anında güncellenir. **Kaydet** veriyi cihaza yazar ve `SnackBar` ile bilgi verir; kayıtlı bir ay için **Kaydı sil** düğmesi `AlertDialog` ile onay ister.
 
-### `lib/ekranlar/kullanicilar_ekrani.dart`
-Yalnızca sistem yöneticisi görür. Üstte arama için bir `TextField`, altında role göre süzmek için `ChoiceChip`'ler, ardından `ListView.separated` ile kullanıcı listesi. Bir kullanıcıya dokununca `showModalBottomSheet` ile ayrıntı açılır. **Bu kullanıcının ekranlarını aç** düğmesi görünen kullanıcıyı değiştirir ve ana sayfayı o kullanıcı gibi açar; geri dönülünce yönetici kendi ekranına döner.
+### `lib/ekranlar/tesisler_ekrani.dart`, `tesis_detay_ekrani.dart`, `tesis_formu.dart`
+Tesisler `GridView.builder` ile ızgara şeklinde dizilir. Karta dokununca detay sayfası açılır; detay sayfası Özet ekranını o tesis için yeniden kullanır. Sistem yöneticisi `FloatingActionButton` ile yeni tesis ekler, detay sayfasındaki kalem simgesiyle tesisi düzenler veya siler. Silinen tesis kullanıcıların atamalarından da çıkarılır.
 
-### `lib/ekranlar/ozet_ekrani.dart`
-İki gösterge kartı (toplam emisyon ve çalışan başına), kapsam çubukları, `fl_chart` ile **yığılmış sütun grafik**, en büyük 5 kaynak ve hedef kartı. `RefreshIndicator` ile aşağı çekince veri yenilenir.
+### `lib/ekranlar/kullanicilar_ekrani.dart`, `kullanici_formu.dart`
+Arama `TextField`'ı, role göre süzen `ChoiceChip`'ler ve `ListView.separated` ile kullanıcı listesi. Kullanıcıya dokununca `showModalBottomSheet` açılır: **Düzenle** ve **Bu kullanıcının ekranlarını aç**. Formda ad, e-posta, şifre, rol (`DropdownButtonFormField`), tesisler (`FilterChip`) ve aktiflik (`SwitchListTile`) var. E-posta değişirse yeni şifre istenir, çünkü şifre özeti e-postayı da içerir.
 
-### `lib/ekranlar/karsilastirma_ekrani.dart`
-`SegmentedButton` ile Yıllık, Aylık ve Tesisler görünümleri arasında geçilir. Seçili görünüm ve ay `StatefulWidget`'ın kendi state'inde tutulur.
-
-### `lib/ekranlar/oneriler_ekrani.dart`
-Uyarılar ve azaltım önerileri ayrı başlıklarda, `ExpansionTile` kartlarla gösterilir. Birden fazla tesise atanmış kullanıcı kendi tesislerinin önerilerini görür.
+### `lib/ekranlar/ozet_ekrani.dart` ve `karsilastirma_ekrani.dart`
+Özet: toplam emisyon, kapsam çubukları, `fl_chart` ile yığılmış sütun grafik, en büyük 5 kaynak, hedef kartı. Karşılaştırma: `SegmentedButton` ile Yıllık, Aylık ve Tesisler görünümleri.
 
 ### `lib/bilesenler/ortak.dart`
-Renk sabitleri, Türkçe sayı biçimi (`12.345,6`), artış/azalış etiketi, logo, rol renkli kullanıcı avatarı ve tesis/yıl seçicisi. Tek tesisi olan kullanıcıya seçici yerine tesis adı gösterilir.
+Renkler, Türkçe sayı biçimi (`12.345,6`), artış/azalış etiketi, logo, rol renkli avatar, tesis/yıl seçicisi.
 
 ### Testler (`test/`)
-- `ozet_test.dart`: yayın dosyasının okunması, yıllık toplamlar, karşılaştırma, hedef hesabı, sayı biçimi.
-- `kullanici_test.dart`: şifre özetinin web ile aynı olması, demo hesaplarla giriş, yanlış şifre, rollere göre görünen tesisler ve giriş ekranından başlayan bir arayüz testi (yanlış şifre hatası, genel müdürün Tesisler sekmesini görmesi, tesis müdürünün görmemesi).
+- `ozet_test.dart`: örnek verinin okunması, emisyon = miktar × faktör, eski web sürümüyle aynı sonuç (2026: 28.753,43 t), yıllık toplamlar, karşılaştırma, hedef, sayı biçimi.
+- `kullanici_test.dart`: şifre özeti, demo hesaplarla giriş, rollere göre tesisler, kayıt ekleme/silme ve cihaza yazma, kullanıcı kuralları, tesis silme. İki arayüz testi: giriş ekranından genel müdür girişi ve personelin veri girip kaydetmesi.
 
 ## 3. Ders notundaki konular uygulamada nerede?
 
 | Konu | Nerede |
 |---|---|
-| Cross-platform, PWA | Aynı kod Android (APK), iOS ve web (`mobil-web/`, ana ekrana eklenebilir) |
-| `String?`, `??`, List, Map | `model.dart`, `durum.dart` (ör. `liste.isEmpty ? varsayilan : liste`, `?? const []`) |
-| Class, constructor, `required`, `final`/`const` | `Kullanici`, `Tesis`, `Oneri` sınıfları |
-| JSON'dan nesne oluşturan constructor | `Tesis.fromJson`, `Kullanici.fromJson` |
-| `extends`, `@override` | Bütün ekranlar (`StatelessWidget`/`StatefulWidget`), `UygulamaDurumu extends ChangeNotifier` |
-| StatelessWidget / StatefulWidget, `setState` | `OzetEkrani` (stateless), `GirisEkrani`, `KarsilastirmaEkrani` (stateful) |
-| Scaffold: `appBar`, `drawer`, `bottomNavigationBar` | `ana_sayfa.dart` |
+| Cross-platform, PWA | Aynı kod Android (APK), iOS ve web (`uygulama/`, ana ekrana eklenebilir) |
+| `String?`, `??`, `??=`, List, Map | `model.dart`, `durum.dart` |
+| Class, constructor, `required`, `final`/`const` | `Kaynak`, `Tesis`, `Kullanici` |
+| JSON ↔ nesne | `fromJson` / `toJson` metotları |
+| `extends`, `@override` | Bütün ekranlar, `UygulamaDurumu extends ChangeNotifier` |
+| StatelessWidget / StatefulWidget, `setState` | `OzetEkrani` (stateless); `VeriGirisiEkrani`, `TesisFormu`, `KullaniciFormu` (stateful) |
+| Scaffold: `appBar`, `drawer`, `bottomNavigationBar`, `floatingActionButton` | `ana_sayfa.dart`, `tesisler_ekrani.dart`, `kullanicilar_ekrani.dart` |
 | Column, Row, Stack | Tüm ekranlar; `IndexedStack` ana sayfada |
-| ListView, GridView | Kullanıcılar listesi, Tesisler ızgarası |
-| TextField, Checkbox, ElevatedButton | Giriş ekranı, kullanıcı arama |
-| Navigator | Giriş → ana sayfa, tesis → detay, kullanıcı → önizleme, çıkış |
-| async/await, Future, http | `durum.dart` (`baslat`, `yenile`, `girisYap`) |
+| ListView, GridView | Kullanıcılar listesi, veri girişi formu, Tesisler ızgarası |
+| Form, TextFormField, validator | Giriş, veri girişi, tesis ve kullanıcı formları |
+| Checkbox, Switch, Dropdown, Chip | Giriş, kullanıcı formu, veri girişi |
+| Navigator, dialog, SnackBar | Giriş → ana sayfa, tesis → detay → form, silme onayları |
+| async/await, Future | `durum.dart` (`baslat`, kaydetme metotları) |
 | FutureBuilder | `main.dart` açılış ekranı |
+| Yerel veri saklama | `shared_preferences` ile JSON |
 
-## 4. Emisyon nasıl hesaplanıyor? (web tarafı)
+## 4. Emisyon nasıl hesaplanıyor?
 
 ```
-Emisyon (kg CO2e) = Faaliyet verisi × Emisyon faktörü
+Emisyon (kg CO2e) = Tüketim miktarı × Emisyon faktörü
 ```
 Örnek: 1.000 kWh şebeke elektriği × 0,442 = 442 kg CO2e.
 
-Kaynaklar GHG Protokolü'ne göre üç kapsama ayrılır:
-- **Kapsam 1:** Doğrudan emisyonlar (doğal gaz, araç yakıtı, soğutucu gaz kaçağı)
+- **Kapsam 1:** Doğrudan emisyonlar (doğal gaz, araç yakıtı, soğutucu gaz)
 - **Kapsam 2:** Satın alınan enerji (elektrik, ısı)
 - **Kapsam 3:** Diğer dolaylı emisyonlar (su, atık, iş seyahati, nakliye)
 
 ## 5. Sunumda sorulabilecek sorular
 
-**Neden mobil uygulamada veri girişi yok?**
-Veri girişi ve kontrol personelin işi; yöneticiler takip eder. Hesaplama tek yerde yapılınca iki uygulamanın farklı sonuç vermesi de engellenir.
+**Veriler nerede saklanıyor?**
+Cihazda, `shared_preferences` ile. Telefonda uygulamanın kendi deposunda, tarayıcıda tarayıcının yerel deposunda. Sunucu olmadığı için bir cihazda girilen veri başka cihazda görünmez. Gerçek kullanımda Firebase gibi bir çevrimiçi veritabanı gerekir.
 
-**Kullanıcılar nerede tanımlanıyor, mobil nasıl biliyor?**
-Sistem yöneticisi kullanıcıları web uygulamasındaki Kullanıcılar sayfasından ekler. Yayın dosyası oluşturulurken kullanıcılar da (şifre özetleriyle) dosyaya yazılır; mobil uygulama aynı dosyadan okur.
+**Personel başka bir tesise veri girebilir mi?**
+Hayır. Veri girişi ekranındaki tesis listesi `gorunurTesisler`'den gelir; personel yalnızca kendisine atanan tesisleri görür ve seçebilir.
 
 **Bu giriş sistemi güvenli mi?**
-Şifreler açık metin değil, SHA-256 özeti olarak saklanıyor. Ama uygulamanın sunucusu olmadığı için kontrol telefonda yapılıyor; bu yüzden gerçek bir güvenlik sağlamaz, ekranları rollere ayırmak için kullanılıyor. Gerçek kullanımda sunucu taraflı kimlik doğrulama (ör. Firebase Authentication) gerekir.
+Şifreler SHA-256 özeti olarak saklanıyor, ama kontrol cihazda yapıldığı için gerçek bir güvenlik sağlamaz; ekranları rollere ayırmak için kullanılıyor. Gerçek kullanımda sunucu taraflı kimlik doğrulama (ör. Firebase Authentication) gerekir.
 
 **Sistem yöneticisi diğer rollerin ekranlarını nasıl görüyor?**
-Kullanıcılar ekranında bir kullanıcıyı seçip "Bu kullanıcının ekranlarını aç" deyince durumdaki `gorunen` kullanıcı değişir; ana sayfa o kullanıcının rolüne ve tesislerine göre çizilir. Geri dönünce `gorunen` tekrar yöneticinin kendisi olur.
-
-**İnternet olmazsa ne olur?**
-Son indirilen veri `shared_preferences` ile telefonda saklanır ve gösterilir. Uygulama hiç internete bağlanmadıysa `assets` içindeki örnek veri kullanılır. Her iki durumda da sarı uyarı şeridi çıkar.
+Kullanıcılar ekranında bir kullanıcıyı seçip "Bu kullanıcının ekranlarını aç" deyince `gorunen` kullanıcı değişir; ana sayfa onun rolüne ve tesislerine göre çizilir.
 
 **State management olarak ne kullandınız?**
-Flutter'ın kendi `ChangeNotifier` ve `InheritedNotifier` sınıflarını kullandık. Uygulama küçük olduğu için Provider gibi ek bir pakete gerek olmadı.
+Flutter'ın kendi `ChangeNotifier` ve `InheritedNotifier` sınıflarını. Uygulama küçük olduğu için ek paket gerekmedi.
 
 **Hangi paketleri kullandınız?**
-`fl_chart` (grafikler), `http` (dosyayı indirme), `shared_preferences` (telefonda saklama), `crypto` (şifre özeti).
+`fl_chart` (grafikler), `shared_preferences` (cihazda saklama), `crypto` (şifre özeti).
 
 **iPhone'da çalışır mı?**
-Evet. Flutter aynı koddan Android ve iOS uygulaması üretir; `ios` klasörü projede hazır. iOS derlemesi sadece Mac'te Xcode ile yapılabilir. Web sürümü ise Safari'de doğrudan açılır.
+Evet. Flutter aynı koddan Android ve iOS uygulaması üretir; iOS derlemesi Mac'te Xcode ile yapılır. Tarayıcı sürümü Safari'de doğrudan açılır.

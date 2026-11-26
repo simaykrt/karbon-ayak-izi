@@ -1,44 +1,14 @@
-# Karbon Ayak İzi – Mobil
+# Karbon Ayak İzi – Flutter uygulaması
 
-Şirketin karbon ayak izinin telefondan takip edildiği Flutter uygulaması. Kullanıcı giriş yapar, rolüne göre farklı ekranlar açılır.
+Şirket ve fabrikaların karbon ayak izini hesaplayan uygulamanın kaynak kodu. Aynı kod Android'de, iPhone'da ve tarayıcıda çalışır.
 
-Sistem iki parçadan oluşur:
-
-| Parça | Kim kullanır | Ne yapar |
-|---|---|---|
-| **Web uygulaması** ([simaykrt.github.io/karbon-ayak-izi](https://simaykrt.github.io/karbon-ayak-izi/)) | Personel ve sistem yöneticisi | Personel atandığı tesislerin aylık verilerini girer; sistem yöneticisi kullanıcıları ve tesisleri yönetir, sonuçları yayınlar |
-| **Mobil uygulama** (bu klasör) | Yöneticiler ve personel | Yayınlanan sonuçları ve kullanıcı hesaplarını okur; rolüne göre özet, karşılaştırma ve önerileri gösterir. Veri girişi yapmaz. |
-
-```
-Personel (web) ──veri girer──▶ Sistem yöneticisi (web) ──"Yayın dosyasını oluştur"──▶ veri/yayin.json (GitHub) ──indirir──▶ Mobil uygulama
-```
-
-## Roller ve ekranlar
-
-| Rol | Sekmeler | Gördüğü tesisler |
-|---|---|---|
-| **Sistem yöneticisi** | Özet, Tesisler, Karşılaştırma, Öneriler, Kullanıcılar | Tümü |
-| **Genel müdür** | Özet, Tesisler, Karşılaştırma, Öneriler | Tümü |
-| **Tesis müdürü** | Özet, Karşılaştırma, Öneriler | Yalnızca kendi tesisi |
-| **Personel** | Özet, Karşılaştırma, Öneriler | Atandığı tesisler |
-
-- **Giriş:** E-posta, şifre ve "Beni hatırla". Hesaplar web uygulamasında tanımlanır ve yayın dosyasıyla gelir.
-- **Özet:** Toplam emisyon, geçen yıla göre değişim, çalışan başına emisyon, kapsamlara göre dağılım, aylık grafik, en büyük 5 kaynak ve azaltım hedefi durumu.
-- **Tesisler:** Tesislerin ızgara görünümü; karta dokununca tesisin detay sayfası açılır.
-- **Karşılaştırma:** Yıllık (bu yıl ve geçen yıl), aylık (önceki ay ve geçen yılın aynı ayı) ve tesisler arası karşılaştırma.
-- **Öneriler:** Web uygulamasının ürettiği uyarılar ve azaltım önerileri.
-- **Kullanıcılar:** Sistem yöneticisi kullanıcıları arar ve role göre süzer. Bir kullanıcıya dokunup **Bu kullanıcının ekranlarını aç** derse o kullanıcının gördüğü ekranlar önizleme olarak açılır.
-- **Yan menü:** Kullanıcı bilgisi, verileri yenileme, hakkında ve çıkış.
-
-Ekran aşağı çekilince veriler yenilenir. İnternet yoksa en son indirilen veriler, hiç indirilmemişse uygulamayla gelen örnek veriler gösterilir.
-
-Demo hesaplar ve şifreleri için depo kökündeki [README.md](../README.md) dosyasına bakın.
+Kullanıcı giriş yapar, rolüne göre ekranlar açılır. Personel ve sistem yöneticisi aylık tüketimleri girer; uygulama emisyonu hesaplar, yılları ve tesisleri karşılaştırır. Roller, ekranlar ve demo hesaplar için depo kökündeki [README.md](../README.md) dosyasına bakın.
 
 ## Çalıştırma
 
-**Android:** GitHub'da **Actions → Mobil uygulama (APK)** sayfasındaki son başarılı çalışmanın altında `karbon-ayak-izi-apk` dosyası bulunur. İndirilen zip'in içindeki `app-release.apk` dosyası telefona kurulur. Kurulumda "bilinmeyen kaynaklara izin ver" seçeneğini açmak gerekebilir.
+**Tarayıcı / iPhone (kurulumsuz):** https://simaykrt.github.io/karbon-ayak-izi/ adresini açın. iPhone'da Safari'de **Paylaş → Ana Ekrana Ekle** ile uygulama gibi kullanılır. Kod değişince bu sürüm depo kökünde `bash scripts/web-derle.sh` ile yeniden üretilir.
 
-**iPhone (kurulumsuz):** Uygulamanın web sürümü https://simaykrt.github.io/karbon-ayak-izi/mobil-web/ adresinde. Safari'de açıp **Paylaş → Ana Ekrana Ekle** denince telefonda kendi simgesiyle, tam ekran açılır. Mobil kod değişince bu sürüm depo kökünde `bash scripts/mobil-web-derle.sh` ile yeniden üretilir.
+**Android:** GitHub'da **Actions → Mobil uygulama (APK)** sayfasındaki son başarılı çalışmanın altında `karbon-ayak-izi-apk` dosyası bulunur. Zip'in içindeki `app-release.apk` telefona kurulur ("bilinmeyen kaynaklara izin ver" gerekebilir).
 
 **iPhone (gerçek iOS uygulaması):** iOS uygulaması yalnızca Mac'te derlenebilir:
 1. Mac'e [Flutter](https://docs.flutter.dev/get-started/install/macos) ve App Store'dan Xcode kurulur.
@@ -59,22 +29,25 @@ flutter test
 lib/
   main.dart                       Tema ve açılış (FutureBuilder ile veri ve oturum yükleme)
   veri/
-    model.dart                    yayin.json dosyasının veri modeli
+    faktorler.dart                Emisyon kaynakları ve faktörleri
+    model.dart                    Tesisler, aylık kayıtlar, emisyon hesabı
     kullanici.dart                Roller, kullanıcı modeli, şifre özeti ve giriş kontrolü
     ozet.dart                     Yıllık toplamlar, karşılaştırmalar, hedef hesabı
-    durum.dart                    Veri, oturum, görünen tesisler, tesis/yıl seçimi
+    durum.dart                    Veriyi yükleme/kaydetme, oturum, görünen tesisler
   ekranlar/
     giris_ekrani.dart             Giriş formu
     ana_sayfa.dart                Rolüne göre sekmeler, yan menü, önizleme şeridi
     ozet_ekrani.dart
+    veri_girisi_ekrani.dart       Aylık tüketim formu
+    karsilastirma_ekrani.dart
     tesisler_ekrani.dart          Tesis ızgarası
     tesis_detay_ekrani.dart       Tek tesisin özeti
-    karsilastirma_ekrani.dart
-    oneriler_ekrani.dart
-    kullanicilar_ekrani.dart      Sistem yöneticisi: kullanıcı listesi ve önizleme
+    tesis_formu.dart              Tesis ekleme / düzenleme
+    kullanicilar_ekrani.dart      Kullanıcı listesi ve önizleme
+    kullanici_formu.dart          Kullanıcı ekleme / düzenleme
   bilesenler/
-    ortak.dart                    Renkler, sayı biçimi, logo, seçiciler, ortak küçük bileşenler
-assets/ornek_yayin.json           İnternet yokken gösterilen örnek veri
+    ortak.dart                    Renkler, sayı biçimi, logo, seçiciler
+assets/ornek_veri.json            İlk açılışta yüklenen örnek veriler
 test/                             Birim ve arayüz testleri
 ```
 

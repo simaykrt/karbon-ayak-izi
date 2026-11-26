@@ -93,7 +93,7 @@ class SeciciSerit extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final durum = DurumKapsami.of(context);
-    final yayin = durum.yayin!;
+    final veri = durum.veri!;
     final tesisler = durum.gorunurTesisler;
     const kenar = InputDecoration(labelText: 'Tesis', isDense: true, border: OutlineInputBorder());
     return Padding(
@@ -129,7 +129,11 @@ class SeciciSerit extends StatelessWidget {
               initialValue: durum.yil,
               isExpanded: true,
               decoration: const InputDecoration(labelText: 'Yıl', isDense: true, border: OutlineInputBorder()),
-              items: [for (final y in yayin.yillar) DropdownMenuItem(value: y, child: Text('$y'))],
+              items: [
+                for (final y
+                    in ({...veri.yillar, DateTime.now().year, durum.yil}.toList()..sort((a, b) => b.compareTo(a))))
+                  DropdownMenuItem(value: y, child: Text('$y'))
+              ],
               onChanged: (y) => durum.yilSec(y!),
             ),
           ),
@@ -165,9 +169,9 @@ class RolAvatari extends StatelessWidget {
   }
 }
 
-/// Web uygulamasıyla aynı logo: koyu kare içinde azalan üç çubuk.
+/// Uygulama logosu: kare içinde azalan üç çubuk.
 class Logo extends StatelessWidget {
-  const Logo({super.key, this.boyut = 32, this.renk = grafit});
+  const Logo({super.key, this.boyut = 32, this.renk = anaRenk});
 
   final double boyut;
   final Color renk;

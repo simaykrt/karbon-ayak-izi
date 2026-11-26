@@ -25,12 +25,18 @@ class KarbonMobil extends StatelessWidget {
         theme: ThemeData(
           colorScheme: renkler,
           scaffoldBackgroundColor: zemin,
+          floatingActionButtonTheme: const FloatingActionButtonThemeData(
+            backgroundColor: anaRenk,
+            foregroundColor: Colors.white,
+          ),
+          // Sade görünüm: beyaz üst çubuk, altında yeşil çizgi
           appBarTheme: const AppBarTheme(
-            backgroundColor: grafit,
-            foregroundColor: Color(0xFFE9ECE8),
+            backgroundColor: Colors.white,
+            foregroundColor: Color(0xFF1D2421),
             elevation: 0,
             scrolledUnderElevation: 0,
-            titleTextStyle: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: Color(0xFFE9ECE8)),
+            shape: Border(bottom: BorderSide(color: anaRenk, width: 3)),
+            titleTextStyle: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: Color(0xFF1D2421)),
           ),
           cardTheme: CardThemeData(
             elevation: 0,

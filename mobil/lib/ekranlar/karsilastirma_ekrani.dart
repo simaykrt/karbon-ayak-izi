@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../bilesenler/ortak.dart';
 import '../veri/durum.dart';
+import '../veri/faktorler.dart';
 import '../veri/model.dart';
 import '../veri/ozet.dart';
 
@@ -26,31 +27,28 @@ class _KarsilastirmaEkraniState extends State<KarsilastirmaEkrani> {
     final cokTesis = durum.gorunurTesisler.length > 1;
     if (!cokTesis && gorunum == _Gorunum.tesisler) gorunum = _Gorunum.yillik;
 
-    return RefreshIndicator(
-      onRefresh: durum.yenile,
-      child: ListView(
-        padding: const EdgeInsets.only(bottom: 24),
-        children: [
-          const SeciciSerit(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: SegmentedButton<_Gorunum>(
-              segments: [
-                const ButtonSegment(value: _Gorunum.yillik, label: Text('Yıllık')),
-                const ButtonSegment(value: _Gorunum.aylik, label: Text('Aylık')),
-                if (cokTesis) const ButtonSegment(value: _Gorunum.tesisler, label: Text('Tesisler')),
-              ],
-              selected: {gorunum},
-              onSelectionChanged: (s) => setState(() => gorunum = s.first),
-            ),
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        const SeciciSerit(),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: SegmentedButton<_Gorunum>(
+            segments: [
+              const ButtonSegment(value: _Gorunum.yillik, label: Text('Yıllık')),
+              const ButtonSegment(value: _Gorunum.aylik, label: Text('Aylık')),
+              if (cokTesis) const ButtonSegment(value: _Gorunum.tesisler, label: Text('Tesisler')),
+            ],
+            selected: {gorunum},
+            onSelectionChanged: (s) => setState(() => gorunum = s.first),
           ),
-          switch (gorunum) {
-            _Gorunum.yillik => _yillik(durum),
-            _Gorunum.aylik => _aylik(durum),
-            _Gorunum.tesisler => _tesisler(durum),
-          },
-        ],
-      ),
+        ),
+        switch (gorunum) {
+          _Gorunum.yillik => _yillik(durum),
+          _Gorunum.aylik => _aylik(durum),
+          _Gorunum.tesisler => _tesisler(durum),
+        },
+      ],
     );
   }
 
@@ -97,7 +95,7 @@ class _KarsilastirmaEkraniState extends State<KarsilastirmaEkrani> {
             children: [
               for (final e in siraliFarklar.take(6))
                 _Satir(
-                  durum.yayin!.kaynaklar[e.key]?.ad ?? e.key,
+                  kaynakHaritasi[e.key]?.ad ?? e.key,
                   Text(
                     '${e.value > 0 ? '+' : ''}${ton(e.value)} t',
                     style: TextStyle(color: e.value > 0 ? kotuRenk : iyiRenk, fontWeight: FontWeight.w600),

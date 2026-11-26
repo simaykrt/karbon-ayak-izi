@@ -1,5 +1,5 @@
-/// Kullanıcılar ve roller. Hesaplar web uygulamasında yönetilir ve yayın
-/// dosyasıyla gelir; şifreler SHA-256 özeti olarak tutulur.
+/// Kullanıcılar ve roller. Hesapları sistem yöneticisi yönetir; şifreler
+/// açık hâliyle değil SHA-256 özeti olarak saklanır.
 library;
 
 import 'dart:convert';
@@ -14,7 +14,7 @@ enum Rol {
 
   const Rol(this.anahtar, this.ad);
 
-  /// Yayın dosyasındaki adı
+  /// Kayıtlı verideki adı
   final String anahtar;
   final String ad;
 
@@ -45,6 +45,16 @@ class Kullanici {
         sifreOzeti: j['sifreOzeti'] as String? ?? '',
       );
 
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'adSoyad': adSoyad,
+        'eposta': eposta,
+        'rol': rol.anahtar,
+        'tesisler': tesisler,
+        'aktif': aktif,
+        'sifreOzeti': sifreOzeti,
+      };
+
   final String id;
   final String adSoyad;
   final String eposta;
@@ -55,11 +65,23 @@ class Kullanici {
   final bool aktif;
   final String sifreOzeti;
 
+  Kullanici kopya(
+          {String? adSoyad, String? eposta, Rol? rol, List<String>? tesisler, bool? aktif, String? sifreOzeti}) =>
+      Kullanici(
+        id: id,
+        adSoyad: adSoyad ?? this.adSoyad,
+        eposta: eposta ?? this.eposta,
+        rol: rol ?? this.rol,
+        tesisler: tesisler ?? this.tesisler,
+        aktif: aktif ?? this.aktif,
+        sifreOzeti: sifreOzeti ?? this.sifreOzeti,
+      );
+
   /// Ad soyadın baş harfleri, ör. "AY"
   String get basHarfler => adSoyad.split(' ').where((p) => p.isNotEmpty).take(2).map((p) => p[0].toUpperCase()).join();
 }
 
-/// SHA-256(karbon-ayak-izi|eposta|şifre). Web uygulaması da aynı yöntemi kullanır.
+/// SHA-256(karbon-ayak-izi|eposta|şifre)
 String sifreOzeti(String eposta, String sifre) =>
     sha256.convert(utf8.encode('karbon-ayak-izi|${eposta.trim().toLowerCase()}|$sifre')).toString();
 
@@ -74,7 +96,7 @@ String sifreOzeti(String eposta, String sifre) =>
   return (kullanici: k, hata: null);
 }
 
-/// Yayın dosyasında kullanıcı listesi yoksa kullanılan hesaplar (web ile aynı).
+/// Örnek verideki hesaplar (testlerde de kullanılır).
 const varsayilanKullanicilar = [
   Kullanici(
       id: 'k_yonetici',
