@@ -93,6 +93,18 @@ cd mobil
 flutter test
 ```
 
+## Ekip ve görev dağılımı
+
+Beykent Üniversitesi, Mobil Uygulama Programlama dersi final projesi. Danışman: Dr. Öğr. Üyesi Fuat CANDAN.
+
+| Öğrenci | Numara | Görevi |
+|---|---|---|
+| Simay Kurt | 2203022071 | Proje yönetimi, planlama ve teknik konular |
+| Berfin Süer | 2203022067 | Tasarım |
+| Umut Hüseyin Seven | 2303022050 | Veritabanı |
+
+Geliştirme sürecinde yapay zekâ aracı (Claude, Anthropic) kod ve belge hazırlamada yardımcı olarak kullanılmıştır.
+
 ## Lisans
 
 MIT
