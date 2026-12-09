@@ -95,7 +95,7 @@ flutter test
 
 ## Ekip ve görev dağılımı
 
-Beykent Üniversitesi, Mobil Uygulama Programlama dersi final projesi. Danışman: Dr. Öğr. Üyesi Fuat CANDAN.
+Beykent Üniversitesi, Mobil Uygulama Programlama dersi final projesi.
 
 | Öğrenci | Görevi |
 |---|---|
